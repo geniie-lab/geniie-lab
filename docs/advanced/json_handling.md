@@ -32,6 +32,38 @@ pipeline (issue #13), identical across providers:
    topic. The experiment as a whole is never lost to a single bad output,
    and the skip is explicit in the log.
 
+## How the schema reaches the model
+
+The response schema, including every field `title` and `description` written
+in `geniie-lab/response.py`, is sent as `response_format` with `strict: True`,
+so the provider's grammar prevents a non-conforming response rather than
+leaving it to the repair pipeline above.
+
+Two settings change that, and they are independent.
+
+- `schema_in_prompt` (default `False`) additionally appends the serialised
+  schema to the outgoing user message, putting the field descriptions in the
+  conversation, where models attend to them more than to the same text sent
+  out of band. The schema then goes over the wire twice. The suffix rides on
+  the outgoing copy only — session memory keeps the plain instruction, so
+  logged conversations stay identical across providers and settings. Set it
+  per experiment on `ModelDescription`; the Gemini service has no equivalent
+  and ignores it.
+- `json_object_fallback` (default `False`) drops the `json_schema`
+  `response_format` for deployments that mis-handle it, leaving no grammar.
+  Such an entry must also set `schema_in_prompt`, or nothing tells the model
+  what to produce. Amazon Bedrock is the only registry entry using it today,
+  and it sets both. Note the observation was made with one model there
+  (gpt-oss-120b), while the setting is per provider, so every model on that
+  entry loses grammar enforcement whether or not it needs to.
+
+`total_token` is what the provider reported, always — the schema's tokens are
+never netted out of it. Comparing providers where only some send the schema in
+the prompt therefore means subtracting at analysis time; the schema for a
+stage's response model can be re-serialised from `geniie_lab/response.py` and
+measured, bearing in mind that those models change over time, so an estimate
+made later is against today's schema rather than the one that ran.
+
 ## Reproducibility rationale
 
 Feedback retries are sometimes avoided on reproducibility grounds. We take

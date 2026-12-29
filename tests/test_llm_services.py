@@ -37,7 +37,9 @@ class StubClient:
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=create))
 
 
-def _service_call(stub, thinking_token_budget=None, reasoning_effort=None, **service_kwargs):
+def _service_call(stub, thinking_token_budget=None, reasoning_effort=None,
+                  response_model=Query, model_schema_in_prompt=None,
+                  **service_kwargs):
     service = OpenAICompatibleLLMService(client=stub, tiktoken_by_model=False, **service_kwargs)
     memory = ConversationHistory(system_role=None, system_prompt="be helpful")
     memory.add_user_message("earlier user turn")
@@ -46,8 +48,9 @@ def _service_call(stub, thinking_token_budget=None, reasoning_effort=None, **ser
     model = ModelDescription(type="openai", name="some-model", token_length=100000,
                              temperature=0.0, top_p=1.0,
                              thinking_token_budget=thinking_token_budget,
-                             reasoning_effort=reasoning_effort)
-    return service.generate(model, memory, instruction, Query), memory
+                             reasoning_effort=reasoning_effort,
+                             schema_in_prompt=model_schema_in_prompt)
+    return service.generate(model, memory, instruction, response_model), memory
 
 
 def test_call_preserves_roles_and_updates_memory():
@@ -81,6 +84,21 @@ def test_call_preserves_roles_and_updates_memory():
     assert history[-1] == {"role": "assistant", "content": VALID_QUERY_JSON}
 
 
+def test_parametrised_generic_gets_a_provider_safe_schema_name():
+    # A parametrised model's __name__ carries brackets, which providers reject
+    # for the json_schema name (^[a-zA-Z0-9_-]+$).
+    from geniie_lab.response import RubricRelevance, SubtopicRelevanceJudgement
+
+    model = SubtopicRelevanceJudgement[RubricRelevance]
+    stub = StubClient('{"labels": [{"subtopic": 1, "label": "NeedSatisfied", '
+                      '"evidence": "q"}], "reason": "r"}')
+    _service_call(stub, response_model=model)
+
+    assert "[" in model.__name__
+    assert stub.calls[0]["response_format"]["json_schema"]["name"] == \
+        "SubtopicRelevanceJudgement_RubricRelevance_"
+
+
 def test_memory_never_contains_the_thinking_trace():
     stub = StubClient(VALID_QUERY_JSON, reasoning="chain of thought")
     (_, _, thinking), memory = _service_call(stub)
@@ -91,15 +109,88 @@ def test_memory_never_contains_the_thinking_trace():
     assert '"reason": "r"' in stored
 
 
-def test_schema_via_prompt_appends_schema_to_outgoing_copy_only():
+def test_schema_stays_out_of_the_prompt_by_default():
     stub = StubClient(VALID_QUERY_JSON)
-    (response, _, _), memory = _service_call(stub, schema_via_prompt=True)
+    _service_call(stub)
+
+    assert "JSON schema" not in stub.calls[0]["messages"][-1]["content"]
+    assert stub.calls[0]["response_format"]["type"] == "json_schema"
+
+
+def test_schema_rides_on_the_outgoing_copy_only():
+    stub = StubClient(VALID_QUERY_JSON)
+    (response, _, _), memory = _service_call(stub, schema_in_prompt=True)
 
     assert response.query == "q"
-    assert stub.calls[0]["response_format"] == {"type": "json_object"}
     # Schema rides on the outgoing message; session memory keeps the plain one.
     assert "JSON schema" in stub.calls[0]["messages"][-1]["content"]
     assert "JSON schema" not in memory.get_all_messages()[-2]["content"]
+
+
+def test_schema_in_prompt_keeps_grammar_enforcement():
+    # The two settings are independent: the schema in the prompt does not cost
+    # the strict json_schema response_format.
+    stub = StubClient(VALID_QUERY_JSON)
+    _service_call(stub, schema_in_prompt=True)
+
+    assert "JSON schema" in stub.calls[0]["messages"][-1]["content"]
+    assert stub.calls[0]["response_format"]["type"] == "json_schema"
+    assert stub.calls[0]["response_format"]["json_schema"]["strict"] is True
+
+
+def test_json_object_fallback_drops_the_schema_response_format():
+    stub = StubClient(VALID_QUERY_JSON)
+    _service_call(stub, json_object_fallback=True)
+
+    assert stub.calls[0]["response_format"] == {"type": "json_object"}
+
+
+def test_experiment_can_request_the_schema_in_the_prompt():
+    stub = StubClient(VALID_QUERY_JSON)
+    _service_call(stub, model_schema_in_prompt=True)
+
+    assert "JSON schema" in stub.calls[0]["messages"][-1]["content"]
+    assert stub.calls[0]["response_format"]["type"] == "json_schema"
+
+
+def test_experiment_setting_overrides_the_provider_default():
+    stub = StubClient(VALID_QUERY_JSON)
+    _service_call(stub, schema_in_prompt=True, model_schema_in_prompt=False)
+
+    assert "JSON schema" not in stub.calls[0]["messages"][-1]["content"]
+
+
+def test_a_provider_without_grammar_keeps_the_schema_regardless():
+    # Nothing else states the shape there, so the experiment cannot switch it
+    # off; doing so would leave the model with no schema at all.
+    stub = StubClient(VALID_QUERY_JSON)
+    _service_call(stub, json_object_fallback=True, model_schema_in_prompt=False)
+
+    assert "JSON schema" in stub.calls[0]["messages"][-1]["content"]
+    assert stub.calls[0]["response_format"] == {"type": "json_object"}
+
+
+def test_bedrock_pairs_the_fallback_with_the_prompt_schema(monkeypatch):
+    # The fallback has no grammar, so that registry entry must also ask for
+    # the schema in the prompt or nothing tells the model what to produce.
+    from geniie_lab.services.llm.llm_service_factory import _REGISTRY
+
+    monkeypatch.setenv("BEDROCK_API_KEY", "test-key")
+    service = _REGISTRY["bedrock"]()
+    assert service._json_object_fallback is True
+    assert service._schema_in_prompt is True
+
+
+def test_total_token_is_what_the_provider_reported():
+    # Never discounted, however the schema got into the prompt. Subtracting
+    # for comparability is the analysis script's decision, not the record's.
+    stub = StubClient(VALID_QUERY_JSON)
+    (_, plain, _), _ = _service_call(stub)
+    (_, chosen, _), _ = _service_call(StubClient(VALID_QUERY_JSON), schema_in_prompt=True)
+    (_, forced, _), _ = _service_call(
+        StubClient(VALID_QUERY_JSON), schema_in_prompt=True, json_object_fallback=True)
+
+    assert plain == chosen == forced == 99
 
 
 def test_repaired_output_needs_no_second_call():

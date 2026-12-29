@@ -13,6 +13,10 @@ from geniie_lab.dataclasses.topic import (
     TitleDescriptionTopic,
     TitleNarrativeTopic,
     TitleOnlyTopic,
+    TrecDiversityTopic,
+    TrecDiversitySubtopicsTopic,
+    NtcirIntentTopic,
+    NtcirIntentSubtopicsTopic,
     TopicList,
     BaseTopic
 )
@@ -28,9 +32,10 @@ from geniie_lab.dataclasses.output import (
     QueryReformulationExperimentOutput,
     RankingExperimentOutput,
     RelevanceJudgementExperimentOutput,
+    SubtopicRelevanceJudgementExperimentOutput,
 )
 from geniie_lab.memory import ConversationHistory
-from geniie_lab.response import Clicks, Query, RelevanceJudgement
+from geniie_lab.response import Clicks, Query, Relevance, RelevanceJudgement, SubtopicRelevanceJudgement
 from geniie_lab.services.llm.llm_service_factory import LLMServiceFactory
 from geniie_lab.services.llm.llm_service_protocol import LLMServiceProtocol
 from geniie_lab.services.measure_service import MeasureService, Qrels, Run
@@ -135,6 +140,14 @@ class ClickStage:
             return state
 
         print("\n--- Running: Click Stage ---", file=sys.stderr)
+        # Marked here rather than when the SERP is built: the same SERP can be
+        # rendered more than once, and each rendering must show the clicks made
+        # since the last one.
+        if settings.mark_visited_results:
+            for item in state.serp.results:
+                if item.docid in state.visited_docids:
+                    item.visited = True
+
         instruction_text = self.config.instruction or self.DEFAULT_INSTRUCTION
         click_instruction = ClickInstruction(instruction=instruction_text, serp=state.serp)
 
@@ -142,6 +155,12 @@ class ClickStage:
         thinking_token = llm_service.get_tokenizer(model.name)(thinking) if thinking else None
         if not self.config.log_thinking:
             thinking = None
+
+        # Marked at click time, not read time: out-of-range indices are left
+        # for the judgement stage, which already reports them as an error.
+        for click_index in state.clicks.ranking_list:
+            if 1 <= click_index <= len(state.serp.results):
+                state.visited_docids.add(state.serp.results[click_index - 1].docid)
 
         output = ClickExperimentOutput(
             session_name=settings.name,
@@ -206,26 +225,57 @@ class RelevanceJudgementStage:
             instruction_text = self.config.instruction or self.DEFAULT_INSTRUCTION
             rj_instruction = RelevanceJudgementInstruction(instruction=instruction_text, fulltext=state.fulltext)
 
-            state.relevance_judgement, total_token, thinking = llm_service.generate(model, state.memory, rj_instruction, RelevanceJudgement)
+            response_model = self.config.response_model or RelevanceJudgement[Relevance]
+            state.relevance_judgement, total_token, thinking = llm_service.generate(model, state.memory, rj_instruction, response_model)
             thinking_token = llm_service.get_tokenizer(model.name)(thinking) if thinking else None
             if not self.config.log_thinking:
                 thinking = None
 
             qrel_label = qrels.get(state.topic.id, click_docid, default=0)
 
-            output = RelevanceJudgementExperimentOutput(
-                session_name = settings.name,
-                model = model.name,
-                task = settings.task.name,
-                dataset = settings.topicset.name,
-                topic_id = state.topic.id,
-                docid = click_docid,
-                label = f"{state.relevance_judgement.label}",
-                qrel_label=qrel_label,
-                total_token = total_token,
-                thinking = thinking,
-                thinking_token = thinking_token
-            )
+            if isinstance(state.relevance_judgement, SubtopicRelevanceJudgement):
+                # One entry per subtopic the model was shown. Absent from the
+                # qrels means nonrelevant (ndeval convention): these
+                # collections record nonrelevance per document, not per
+                # subtopic, so listing only the graded rows would hide every
+                # assessor "no" (issue #57).
+                graded = {}
+                for row in dataset.qrels_iter():
+                    if row.query_id == state.topic.id and row.doc_id == click_docid:
+                        subtopic = str(getattr(row, "subtopic_id", None) or getattr(row, "iteration", "0"))
+                        graded[subtopic] = max(graded.get(subtopic, row.relevance), row.relevance)
+                qrel_labels = {
+                    str(a.subtopic): graded.get(str(a.subtopic), 0)
+                    for a in state.relevance_judgement.labels
+                }
+                output = SubtopicRelevanceJudgementExperimentOutput(
+                    session_name = settings.name,
+                    model = model.name,
+                    task = settings.task.name,
+                    dataset = settings.topicset.name,
+                    topic_id = state.topic.id,
+                    docid = click_docid,
+                    labels = [a.model_dump(mode="json") for a in state.relevance_judgement.labels],
+                    qrel_labels = qrel_labels,
+                    reason = getattr(state.relevance_judgement, "reason", None),
+                    total_token = total_token,
+                    thinking = thinking,
+                    thinking_token = thinking_token
+                )
+            else:
+                output = RelevanceJudgementExperimentOutput(
+                    session_name = settings.name,
+                    model = model.name,
+                    task = settings.task.name,
+                    dataset = settings.topicset.name,
+                    topic_id = state.topic.id,
+                    docid = click_docid,
+                    label = state.relevance_judgement.label.value,
+                    qrel_label=qrel_label,
+                    total_token = total_token,
+                    thinking = thinking,
+                    thinking_token = thinking_token
+                )
             print(output.to_json(ensure_ascii=False), flush=True)
 
         return state
@@ -293,6 +343,10 @@ class ExperimentRunner:
             TitleNarrativeTopic: TopicList[TitleNarrativeTopic],
             TitleDescriptionNarrativeTopic: TopicList[TitleDescriptionNarrativeTopic],
             FullTopic: TopicList[FullTopic],  # Optional, same as above
+            TrecDiversityTopic: TopicList[TrecDiversityTopic],
+            TrecDiversitySubtopicsTopic: TopicList[TrecDiversitySubtopicsTopic],
+            NtcirIntentTopic: TopicList[NtcirIntentTopic],
+            NtcirIntentSubtopicsTopic: TopicList[NtcirIntentSubtopicsTopic],
         }
 
         self.llm_factory = LLMServiceFactory()

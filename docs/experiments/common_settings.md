@@ -101,6 +101,7 @@ my_settings = ExperimentSettings(
 - `top_p`: Nucleus (top-p) sampling probability, applied consistently across all LLM types (Default: 1.0)
 - `thinking_token_budget`: Reasoning models only — hard server-side cap on reasoning tokens per call (vLLM qwen3-class reasoning parsers; silently ignored elsewhere). `None` means uncapped (Default: `None`)
 - `reasoning_effort`: gpt-oss models only — trained-in reasoning-length dial, `low` | `medium` | `high`. `None` means the provider default (Default: `None`)
+- `schema_in_prompt`: Send the response schema in the prompt as well as out of band in `response_format`, so the field `title` and `description` text sits where the model attends to it. Costs the duplicated tokens, which are counted in `total_token`. `None` means the provider's own setting, and a provider with no grammar sends it regardless. See [Invalid JSON handling policy](../advanced/json_handling.md) (Default: `None`)
 
 See `scripts/run_session_experiment_reasoning.py` for a session template configured for reasoning models, including the recommended vLLM server flags.
 
@@ -154,6 +155,7 @@ Each stage has a name such as `query`, `ranking`, or `click`, and you can config
 
 - `instruction`: Instruction given to GII for each of the stages.
 - `log_thinking`: Reasoning models only — opt-in logging of the stage's reasoning-trace *text* into the session log's `thinking` field; `thinking_token` (estimated token count) is always recorded regardless (Default: `False`)
+- `response_model`: Structured-output schema override for the stage. Currently honoured by the `relevance` stage, in all three experiments, where it chooses the label scale — `RelevanceJudgement[GradedRelevance]` for one graded label per document, or `SubtopicRelevanceJudgement[...]` for one label per subtopic. The instruction must define whichever labels the scale offers. See [Per-subtopic relevance judgement](../advanced/subtopic_judgement.md) (Default: `None`, meaning `RelevanceJudgement[Relevance]`, the binary `Relevant`/`NotRelevant` judgement)
 
 ```python
     stages={
@@ -189,10 +191,12 @@ Each stage has a name such as `query`, `ranking`, or `click`, and you can config
 - `topic_ids`: Define subset of topics in a slice manner. For example, `topic_ids="2:5"` will use from the 2nd to 5th topics in the dataset. Default: `None`
 - `full_log`: Define whether or not a full interaction log with LLMs is produced at the end of each topic. Useful for debugging purpose. Make sure to catch STDERR to save the full log. Default: `False`. Alternatively, you can set the log level to `DEBUG` in the logger defined at the beginning of the runner scripts in `scripts` folder.
 - `custom_settings`: A variable to store any arbitary strings to note for an experiment (e.g., specific parameter settings). It will be included in the outputs but not to present to GII. Default: `None`
+- `mark_visited_results`: Define whether the search results shown to GII indicate the documents it has already opened earlier in the same session, in the way a web browser colours visited links. When `True`, such a result is rendered with `visited=True`; results not yet opened are rendered exactly as before, so only the visited ones carry a cue. Visits are recorded at click time and reset between topics. Set to `False` to reproduce runs made before this setting existed, since it changes what GII sees. Default: `True`
 
 ```python
     max_topics=1,
     topic_ids="2:5",
     full_log=False,
-    custom_settings=None
+    custom_settings=None,
+    mark_visited_results=True
 ```

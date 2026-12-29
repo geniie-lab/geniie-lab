@@ -1,10 +1,10 @@
 # Standard library
 from dataclasses import dataclass, field
-from typing import Dict, List, Literal, Optional, Union
+from typing import Dict, List, Literal, Optional, Set, Union
 
 # Local application imports
 from geniie_lab.dataclasses.serp import Serp, FullText
-from geniie_lab.response import Clicks, Query, RelevanceJudgement, Action
+from geniie_lab.response import Clicks, Query, RelevanceJudgement, SubtopicRelevanceJudgement, Action
 from geniie_lab.dataclasses.description import (
     CorpusDescription,
     ModelDescription,
@@ -29,6 +29,12 @@ class StageConfig:
     # so per-stage thinking cost stays measurable. Generation is unaffected —
     # this only controls what lands in the session log.
     log_thinking: bool = False
+    # Optional structured-output schema override for the stage. Currently
+    # honoured by the relevance stage: set to SubtopicRelevanceJudgement[scale]
+    # for per-subtopic labelling on diversity/intent topics (the document is
+    # judged against every subtopic in one call). The scale must match the
+    # labels the stage instruction defines.
+    response_model: Optional[type] = None
 
 @dataclass
 class ExperimentSettings:
@@ -46,6 +52,8 @@ class ExperimentSettings:
     max_actions: Optional[int] = None
     custom_settings: Optional[str] = None
     full_log: Optional[bool] = False
+    # Set False to reproduce runs made before visited marking existed.
+    mark_visited_results: bool = True
 
 @dataclass
 class ExperimentState:
@@ -56,10 +64,11 @@ class ExperimentState:
     docids: Optional[List[str]] = None
     clicks: Optional[Clicks] = None
     fulltext: Optional[FullText] = None
-    relevance_judgement: Optional[RelevanceJudgement] = None
+    relevance_judgement: Optional[Union[RelevanceJudgement, SubtopicRelevanceJudgement]] = None
     error: Optional[str] = None
     action_num: Optional[int] = 1
     next_action: Optional[Action] = None
+    visited_docids: Set[str] = field(default_factory=set)
 
 @dataclass
 class Error:

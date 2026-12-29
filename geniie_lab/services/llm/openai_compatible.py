@@ -1,5 +1,6 @@
 # Standard library
 import json
+import re
 import sys
 from typing import Callable, Tuple, Type, TypeVar
 
@@ -41,16 +42,15 @@ class OpenAICompatibleLLMService:
         api_key: str | None = None,
         client: OpenAI | None = None,
         tiktoken_by_model: bool = True,
-        schema_via_prompt: bool = False,
+        schema_in_prompt: bool = False,
+        json_object_fallback: bool = False,
     ):
         self.client = client or OpenAI(base_url=base_url, api_key=api_key)
         self._tiktoken_by_model = tiktoken_by_model
-        # Some providers (e.g. Amazon Bedrock) mis-handle json_schema
-        # response_format for open-weight models: strict grammars loop on
-        # whitespace and non-strict ones leak stray tokens before the JSON.
-        # When set, send the schema in the prompt with json_object mode and
-        # validate the response ourselves instead.
-        self._schema_via_prompt = schema_via_prompt
+        # Off by default: it changes every prompt and duplicates the schema.
+        self._schema_in_prompt = schema_in_prompt
+        # Drops grammar enforcement, so it needs schema_in_prompt with it.
+        self._json_object_fallback = json_object_fallback
 
     def generate(
         self,
@@ -70,6 +70,7 @@ class OpenAICompatibleLLMService:
             model.name, model.token_length, model.temperature, model.top_p,
             memory, instruction, response_model,
             thinking_kwargs=self._thinking_kwargs(model),
+            schema_in_prompt=self._resolve_schema_in_prompt(model),
         )
 
     @staticmethod
@@ -80,6 +81,14 @@ class OpenAICompatibleLLMService:
         # models.
         return (getattr(message, "reasoning", None)
                 or getattr(message, "reasoning_content", None))
+
+    def _resolve_schema_in_prompt(self, model: ModelDescription) -> bool:
+        # Without a grammar there is nothing else to state the shape, so the
+        # fallback wins over any per-experiment setting.
+        if self._json_object_fallback:
+            return True
+        requested = getattr(model, "schema_in_prompt", None)
+        return self._schema_in_prompt if requested is None else requested
 
     @staticmethod
     def _thinking_kwargs(model: ModelDescription) -> dict:
@@ -105,19 +114,19 @@ class OpenAICompatibleLLMService:
         instruction: Instruction,
         response_model: Type[T],
         thinking_kwargs: dict = {},
+        schema_in_prompt: bool | None = None,
     ) -> Tuple[T, int, str | None]:
         tokenizer = self.get_tokenizer(model)
 
-        # Store only the plain instruction in session memory: with
-        # schema_via_prompt the schema rides along on the outgoing copy only,
-        # so conversations stay identical across providers.
+        # The schema rides on the outgoing copy only, never session memory.
         memory.add_user_message(instruction.generate())
         # Pass roles through unchanged: the system prompt and previous
         # assistant turns must not be re-sent as user messages.
         messages: list[dict[str, str]] = memory.get_messages(tokenizer=tokenizer, max_tokens=token_length)
 
-        schema_tokens = 0
-        if self._schema_via_prompt:
+        if schema_in_prompt is None:
+            schema_in_prompt = self._schema_in_prompt
+        if schema_in_prompt:
             schema_suffix = (
                 "\n\nRespond with ONLY a JSON object that conforms to this JSON schema:\n"
                 + json.dumps(response_model.model_json_schema())
@@ -125,11 +134,8 @@ class OpenAICompatibleLLMService:
             messages = messages[:-1] + [
                 {**messages[-1], "content": messages[-1]["content"] + schema_suffix}
             ]
-            # The schema suffix exists only to work around the provider's
-            # broken response_format; exclude it from the reported count so
-            # sessions stay token-comparable with providers that take the
-            # schema out-of-band. Approximate (trimming tokenizer).
-            schema_tokens = tokenizer(schema_suffix)
+
+        if self._json_object_fallback:
             response_format = {"type": "json_object"}
         else:
             # strict matches what the SDK's parse() helper sent before the
@@ -137,7 +143,10 @@ class OpenAICompatibleLLMService:
             response_format = {
                 "type": "json_schema",
                 "json_schema": {
-                    "name": response_model.__name__,
+                    # Providers require ^[a-zA-Z0-9_-]+$; a parametrised
+                    # generic's __name__ carries brackets, e.g.
+                    # SubtopicRelevanceJudgement[RubricRelevance].
+                    "name": re.sub(r"[^a-zA-Z0-9_-]", "_", response_model.__name__),
                     "schema": response_model.model_json_schema(),
                     "strict": True,
                 },
@@ -156,7 +165,7 @@ class OpenAICompatibleLLMService:
             )
             usage = getattr(completion, "usage", None)
             call_tokens = getattr(usage, "total_tokens", 0) or 0
-            total_token += max(0, call_tokens - schema_tokens)
+            total_token += call_tokens
             message = completion.choices[0].message
             content = message.content or ""
             try:

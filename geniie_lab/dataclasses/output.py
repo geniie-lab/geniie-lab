@@ -113,3 +113,28 @@ class NextActionOutput(DataClassJsonMixin):
     thinking: Optional[str] = None
     thinking_token: Optional[int] = None
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+@dataclass_json
+@dataclass
+class SubtopicRelevanceJudgementExperimentOutput(DataClassJsonMixin):
+    """Record of a per-subtopic relevance judgement (diversity/intent tasks):
+    one record per judged document, carrying the label the model assigned to
+    every listed subtopic alongside the official per-subtopic qrel labels."""
+    session_name: str
+    model: str
+    task: str
+    dataset: str
+    topic_id: str
+    docid: str
+    labels: List[Dict]                           # [{subtopic, label, evidence}, ...]
+    # One entry per subtopic shown to the model. Absent from the qrels means
+    # nonrelevant (ndeval convention): these collections record nonrelevance
+    # per document, not per subtopic (issue #57).
+    qrel_labels: Dict[str, int]
+    repetition: Optional[str] = 1
+    reason: Optional[str] = None
+    stage: Optional[str] = "rel_judge"
+    total_token: Optional[int] = 0
+    thinking: Optional[str] = None
+    thinking_token: Optional[int] = None
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())

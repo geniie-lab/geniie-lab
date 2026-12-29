@@ -32,7 +32,7 @@ from geniie_lab.dataclasses.output import (
     NextActionOutput,
 )
 from geniie_lab.memory import ConversationHistory
-from geniie_lab.response import Action, Clicks, NextAction, Query, RelevanceJudgement
+from geniie_lab.response import Action, Clicks, NextAction, Query, Relevance, RelevanceJudgement
 from geniie_lab.services.llm.llm_service_factory import LLMServiceFactory
 from geniie_lab.services.llm.llm_service_protocol import LLMServiceProtocol
 from geniie_lab.services.measure_service import MeasureService, Qrels, Run
@@ -136,6 +136,14 @@ class ClickStage:
             return state
 
         print("\n--- Running: Click Stage ---", file=sys.stderr)
+        # Marked here rather than when the SERP is built: CLICK_DOCUMENT runs
+        # without a ranking stage, so the same SERP is rendered again and must
+        # show the clicks made since the last rendering.
+        if settings.mark_visited_results:
+            for item in state.serp.results:
+                if item.docid in state.visited_docids:
+                    item.visited = True
+
         instruction_text = self.config.instruction or self.DEFAULT_INSTRUCTION
         click_instruction = ClickInstruction(instruction=instruction_text, serp=state.serp)
 
@@ -143,6 +151,12 @@ class ClickStage:
         thinking_token = llm_service.get_tokenizer(model.name)(thinking) if thinking else None
         if not self.config.log_thinking:
             thinking = None
+
+        # Marked at click time, not read time: out-of-range indices are left
+        # for the judgement stage, which already reports them as an error.
+        for click_index in state.clicks.ranking_list:
+            if 1 <= click_index <= len(state.serp.results):
+                state.visited_docids.add(state.serp.results[click_index - 1].docid)
 
         output = ClickExperimentOutput(
             session_name=settings.name,
@@ -201,7 +215,8 @@ class RelevanceJudgementStage:
             instruction_text = self.config.instruction or self.DEFAULT_INSTRUCTION
             rj_instruction = RelevanceJudgementInstruction(instruction=instruction_text, fulltext=state.fulltext)
 
-            state.relevance_judgement, total_token, thinking = llm_service.generate(model, state.memory, rj_instruction, RelevanceJudgement)
+            response_model = self.config.response_model or RelevanceJudgement[Relevance]
+            state.relevance_judgement, total_token, thinking = llm_service.generate(model, state.memory, rj_instruction, response_model)
             thinking_token = llm_service.get_tokenizer(model.name)(thinking) if thinking else None
             if not self.config.log_thinking:
                 thinking = None
@@ -214,7 +229,7 @@ class RelevanceJudgementStage:
                 dataset = settings.topicset.name,
                 topic_id = state.topic.id,
                 docid = click_docid,
-                label = f"{state.relevance_judgement.label}",
+                label = state.relevance_judgement.label.value,
                 qrel_label=qrel_label,
                 total_token = total_token,
                 thinking = thinking,
