@@ -29,6 +29,8 @@ The following parameters can be configured via `ExperimentSettings` in the runne
 |Tool|All|`ranking_model`|bm25|Name of ranking model used by the tool|
 |Tool|All|`encode_model`|opensearch-project/opensearch-neural-sparse-encoding-multilingual-v1|Name of the encoder model used by sparse/dense ranking models such as `splade` and `dpr`. Not needed for `bm25` (Default: `None`)|
 |Tool|All|`index_name`|aquaint_bm25|Name of index files used by the tool|
+|Tool|All|`rerank_pipeline`|my_rerank_pipeline|`ranking_model="bm25_rerank"` only: name of the OpenSearch search pipeline that reranks the BM25 results|
+|Tool|All|`rerank_depth`|100|`ranking_model="bm25_rerank"` only: number of BM25 results fetched and reranked per query; result pages are served from this list (Default: `100`)|
 |Tool|All|`host`|localhost|URL of opensearch server (Default: `localhost`)|
 |Tool|All|`port`|9200|Port number of opensearch client|
 |Tool|All|`use_ssl`|True|Whether to connect to opensearch over SSL (Default: `True`)|
