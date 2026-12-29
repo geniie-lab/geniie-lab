@@ -2,7 +2,7 @@
 
 See [OpenSearch Documentation](https://docs.opensearch.org/docs/latest/about/) to learn how to index the corpus of your test collection.
 
-Once you indexed the corpus using opensearch, then set `ToolDescription` in `ExperimentalSettings` in the runner scripts in `scripts` folder. You can set `port` and `description` too.
+Once you indexed the corpus using opensearch, then set `ToolDescription` in `ExperimentSettings` in the runner scripts in `scripts` folder. You can set `port` and `description` too.
 
 ```
 tools=[
@@ -17,7 +17,7 @@ tools=[
 
 ## How to compare multiple ranking models
 
-You can list multiple `ToolDescription` in `ExperimentalSettings`. Then the experiment will repeat the whole process across the ranking models.
+You can list multiple `ToolDescription` in `ExperimentSettings`. Then the experiment will repeat the whole process across the ranking models.
 
 ```
 tools=[

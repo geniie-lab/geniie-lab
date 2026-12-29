@@ -2,7 +2,7 @@
 
 Currently, `geniie-lab` expects to access datasets via `ir_datasets`.
 
-Once you can access the test collection via `ir_datastes`, configure `TopicDescription` and `CorpusDescription` in `ExperimentalSettings` in the runner scripts in `scripts` folder.
+Once you can access the test collection via `ir_datasets`, configure `TopicDescription` and `CorpusDescription` in `ExperimentSettings` in the runner scripts in `scripts` folder.
 
 ```
 my_settings = ExperimentSettings(
@@ -18,3 +18,5 @@ my_settings = ExperimentSettings(
         index_name="aquaint_bm25",
     ),
 ```
+
+`topic_class` decides how much of a topic GII sees. Besides `FullTopic` and the other title / description / narrative classes, diversity and intent collections have their own classes: `TrecDiversityTopic` and `NtcirIntentTopic` present the query only, as the tracks did for participants, while `TrecDiversitySubtopicsTopic` and `NtcirIntentSubtopicsTopic` also list the subtopics. See [Per-subtopic relevance judgement](../advanced/subtopic_judgement.md).

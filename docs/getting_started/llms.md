@@ -8,7 +8,7 @@ Set `OPENAI_API_KEY` in `.env` file
 OPENAI_API_KEY="[your key]"
 ```
 
-Set your model name in `ExperimentalSettings` in the runner files in `scripts`. You must also set `token_length` (your model's max input token length); the `system_prompt`, `temperature`, and `top_p` are optional.
+Set your model name in `ExperimentSettings` in the runner files in `scripts`. You must also set `token_length` (your model's max input token length); the `system_prompt`, `temperature`, and `top_p` are optional.
 
 ```
 models=[
@@ -32,7 +32,7 @@ AZURE_ENDPOINT="[your endpoint]"
 AZURE_API_KEY="[your key]"
 ```
 
-Set your model name in `ExperimentalSettings` in the runner files in `scripts`. You must also set `token_length` (your model's max input token length); the `system_prompt`, `temperature`, and `top_p` are optional.
+Set your model name in `ExperimentSettings` in the runner files in `scripts`. You must also set `token_length` (your model's max input token length); the `system_prompt`, `temperature`, and `top_p` are optional.
 
 ```
 models=[
@@ -54,7 +54,7 @@ Set `GEMINI_API_KEY` in `.env` file
 GEMINI_API_KEY="[your key]"
 ```
 
-Set your model name in `ExperimentalSettings` in the runner files in `scripts`
+Set your model name in `ExperimentSettings` in the runner files in `scripts`
 
 ```
 models=[
@@ -76,7 +76,7 @@ Set `OPENROUTER_API_KEY` in `.env` file
 OPENROUTER_API_KEY="[your key]"
 ```
 
-Set your model name in `ExperimentalSettings` in the runner files in `scripts`
+Set your model name in `ExperimentSettings` in the runner files in `scripts`
 
 ```
 models=[
@@ -98,7 +98,7 @@ Set `GROQ_API_KEY` in `.env` file
 GROQ_API_KEY="[your key]"
 ```
 
-Then, set your model name in `ExperimentalSettings` in the runner files in `scripts`
+Then, set your model name in `ExperimentSettings` in the runner files in `scripts`
 
 ```
 models=[
@@ -125,7 +125,7 @@ BEDROCK_REGION="us-east-1"
 
 You also need to enable model access for the models you want to use in the Amazon Bedrock console of that region.
 
-Then, set your model name in `ExperimentalSettings` in the runner files in `scripts`
+Then, set your model name in `ExperimentSettings` in the runner files in `scripts`
 
 ```
 models=[
@@ -145,7 +145,7 @@ Note: Bedrock model names use dots (`openai.gpt-oss-120b`), not slashes. Structu
 
 Local models should be loaded via `ollama` at http://localhost:11434/v1.
 
-Then, set your model name in `ExperimentalSettings` in the runner files in `scripts`
+Then, set your model name in `ExperimentSettings` in the runner files in `scripts`
 
 ```
 models=[
@@ -167,7 +167,7 @@ Local models should be served by `vllm` at http://localhost:8000/v1, for example
 vllm serve openai/gpt-oss-120b --host 0.0.0.0
 ```
 
-Then, set your model name in `ExperimentalSettings` in the runner files in `scripts`
+Then, set your model name in `ExperimentSettings` in the runner files in `scripts`
 
 ```
 models=[
@@ -185,7 +185,7 @@ Note: the model name must match the name the `vllm` server was started with.
 
 ## How to compare multiple LLMs
 
-You can list `ModelDescription` in `ExperimentalSettings` as follows. Then the experiment will repeat the whole process across the models.
+You can list `ModelDescription` in `ExperimentSettings` as follows. Then the experiment will repeat the whole process across the models.
 
 ```
 models=[

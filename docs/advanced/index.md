@@ -1,6 +1,6 @@
 # Advanced Topics
 
-Although the [parameters](../parameters.md) in `ExperimentalSettings` allow researchers to configure many aspects of the experiment, one might wish to control the experiment in depth. Here, we illustrate some directions.
+Although the [parameters](../parameters.md) in `ExperimentSettings` allow researchers to configure many aspects of the experiment, one might wish to control the experiment in depth. Here, we illustrate some directions.
 
 See also: [Invalid JSON handling policy](json_handling.md) — how malformed structured outputs are repaired, retried, and, as a last resort, skipped per topic.
 
@@ -91,4 +91,4 @@ If you would like to change the logic of any of search stages, or the whole expe
     1. Edit `ExperimentRunner` class in `my_experiment.py` to control the logics of the whole experiment.
 1. Create a new file such as `run_my_experiment.py` in `geniie-lab/scripts` folder based on other runner scripts.
     1. Replace `from geniie_lab.experiments.session_experiment import ExperimentRunner` to `from geniie_lab.experiments.my_experiment import ExperimentRunner`
-    1. Edit `ExperimentalSettings` as needed
+    1. Edit `ExperimentSettings` as needed
