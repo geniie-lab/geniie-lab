@@ -56,3 +56,15 @@ class ToolDescription:
     port: int = 9200
     use_ssl: bool = True
     encode_model: Optional[str] = None
+    # ranking_model "bm25_rerank" only: the OpenSearch search pipeline that
+    # reranks the first-stage results, and how many of them it reranks.
+    rerank_pipeline: Optional[str] = None
+    rerank_depth: int = 100
+
+    @property
+    def ranker_label(self) -> str:
+        """The ranker as written to output records. A reranked condition is
+        only reproducible with its pipeline and depth, so they are part of it."""
+        if self.rerank_pipeline:
+            return f"{self.ranking_model}:{self.rerank_pipeline}@{self.rerank_depth}"
+        return self.ranking_model

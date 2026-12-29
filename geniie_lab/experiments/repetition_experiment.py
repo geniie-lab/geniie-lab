@@ -109,7 +109,7 @@ class RankingStage:
         output = RankingExperimentOutput(
             session_name=settings.name,
             model=model.name,
-            ranker=tool.ranking_model,
+            ranker=tool.ranker_label,
             task=settings.task.name,
             dataset=settings.topicset.name,
             topic_id=state.topic.id,
