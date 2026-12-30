@@ -118,7 +118,7 @@ class RelevanceJudgement(RequiresLabelScale[Label]):
         title="label",
         description=(
             "The relevance label of the document based on the information need "
-            "specified in the topic file."
+            "specified in the topic description."
         )
     )
     reason: str = Field(
