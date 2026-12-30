@@ -59,7 +59,7 @@ my_settings = ExperimentSettings(
 
 - `name`: Name of dataset used by `ir_datasets`
 - `type`: Type of dataset. Currently, it only accepts `ir_datasets`
-- `topic_class`: Fields of topic file to use (see below)
+- `topic_class`: Fields of topic description to use (see below)
 
 ```python
     topicset=TopicDescription(

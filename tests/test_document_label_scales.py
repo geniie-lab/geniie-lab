@@ -24,6 +24,14 @@ def test_session_defaults_to_the_binary_scale(patched_services, capsys):
     assert set(rel_labels(capsys)) == {"Relevant"}
 
 
+def test_relevance_judgement_label_refers_to_topic_description():
+    from geniie_lab.response import Relevance
+
+    desc = RelevanceJudgement[Relevance].model_json_schema()["properties"]["label"]["description"]
+    assert "topic description" in desc
+    assert "topic file" not in desc
+
+
 def test_session_honours_a_graded_scale(patched_services, capsys):
     settings = make_settings(plan=["query", "ranking", "click", "relevance"],
                              stages={"relevance": GRADED})
